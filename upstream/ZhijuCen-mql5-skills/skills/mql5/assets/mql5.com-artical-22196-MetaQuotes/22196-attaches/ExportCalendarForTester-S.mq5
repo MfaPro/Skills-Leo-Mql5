@@ -1,0 +1,366 @@
+//+------------------------------------------------------------------+
+//|                                       ExportCalendarForTester-S.mq5
+//|                          Export MqlCalendarValue + CalendarEventMeta
+//|
+//|                          Based on MetaQuotes article 22196 reference
+//|                          implementation (FILTER pipeline + FileWriteArray
+//|                          of MqlCalendarValue). CalendarEventMeta[] write
+//|                          and per-currency event Upsert are OneShotGold
+//|                          additions.
+//+------------------------------------------------------------------+
+#property strict
+#property script_show_inputs
+#property copyright "MetaQuotes"
+#property description "Export MqlCalendarValue + CalendarEventMeta binaries for tester #resource"
+
+//--- Live Terminal only. Tester mode has no internet; CalendarValueHistory
+//--- returns empty + error. CalendarEventById likewise.
+
+struct CalendarEventMeta
+{
+   ulong   id;              // 8 B
+   int     type;            // 4 B
+   ulong   country_id;      // 8 B   (aligns MqlCalendarEvent.country_id)
+   int     unit;            // 4 B
+   int     importance;      // 4 B
+   char    event_code[64];  // 64 B  (null-terminated, truncated + WARN if > 63)
+   char    name[64];        // 64 B  (null-terminated, truncated + WARN if > 63)
+};
+
+//+------------------------------------------------------------------+
+//| Inputs                                                           |
+//+------------------------------------------------------------------+
+input string                          InpCurrencies        = "USD";                                            // Currencies comma-separated ISO codes, e.g. "USD,EUR,CNY", default USD only
+input datetime                        InpDateFrom          = 0;                                                // DateFrom start datetime 0 means 1970.01.01 broker clock
+input datetime                        InpDateTo            = D'2026.08.01';                                    // DateTo end datetime exclusive, default 2026.08.01 matches v1.17 bin range
+input string                          InpEventCodes        = "";                                               // EventCodes comma-separated code filter, empty = full
+input string                          InpEventIDs          = "";                                               // EventIDs comma-separated ulong filter, empty = full Upsert
+input ENUM_CALENDAR_EVENT_IMPORTANCE  InpMinImportance     = CALENDAR_IMPORTANCE_NONE;                        // MinImportance floor 0 NONE/1 LOW/2 MED/3 HIGH, NONE = export all
+input string                          InpOutputFileValues  = "calendar_test_res.bin";                         // OutputFileValues filename suffix for MqlCalendarValue bin
+input string                          InpOutputFileEvents  = "calendar_events_test_res.bin";                  // OutputFileEvents filename suffix for CalendarEventMeta bin
+input bool                            InpUseCommonDir      = false;                                             // UseCommonDir true writes to Terminal/Common/Files else MQL5/Files sandbox
+
+//--- Globals (shared by helpers)
+string g_currencies[];
+int    g_currencies_size = 0;
+
+//+------------------------------------------------------------------+
+//| OnStart                                                          |
+//+------------------------------------------------------------------+
+void OnStart()
+{
+   Print("=== ExportCalendarForTester-S v1.18 ===");
+   PrintFormat("Currencies='%s'  DateFrom=%s  DateTo=%s",
+               InpCurrencies,
+               (InpDateFrom == 0 ? "1970.01.01" : TimeToString(InpDateFrom)),
+               TimeToString(InpDateTo));
+   PrintFormat("EventCodes='%s'  EventIDs='%s'  MinImportance=%s",
+               InpEventCodes, InpEventIDs, EnumToString(InpMinImportance));
+   PrintFormat("ValuesFile='%s'  EventsFile='%s'  CommonDir=%s",
+               InpOutputFileValues, InpOutputFileEvents,
+               InpUseCommonDir ? "true" : "false");
+   Print("----------------------------------");
+
+   //--- Parse + uppercase currency list
+   ArrayResize(g_currencies, 0);
+   if (InpCurrencies == "")
+   {
+      Print("ERROR: InpCurrencies is empty; nothing to do.");
+      return;
+   }
+   StringSplit(InpCurrencies, ',', g_currencies);
+   g_currencies_size = ArraySize(g_currencies);
+   for (int i = 0; i < g_currencies_size; i++)
+      StringToUpper(g_currencies[i]);
+
+   //--- Pre-parse id/code filters once (per-currency apply uses same rules)
+   string filter_codes[];
+   int    n_filter_codes = 0;
+   if (InpEventCodes != "")
+   {
+      StringSplit(InpEventCodes, ',', filter_codes);
+      n_filter_codes = ArraySize(filter_codes);
+   }
+   string filter_ids[];
+   int    n_filter_ids = 0;
+   if (InpEventIDs != "")
+   {
+      StringSplit(InpEventIDs, ',', filter_ids);
+      n_filter_ids = ArraySize(filter_ids);
+   }
+
+   //--- Per-currency loop
+   for (int ci = 0; ci < g_currencies_size; ci++)
+   {
+      string ccy = g_currencies[ci];
+      PrintFormat("[%d/%d] currency=%s", ci + 1, g_currencies_size, ccy);
+
+      MqlCalendarValue raw_values[];
+      if (!LoadCalendar(raw_values, InpDateFrom, InpDateTo, NULL, ccy))
+         continue;
+
+      int raw_size = ArraySize(raw_values);
+
+      //--- Filter by id / code / importance, accumulate filtered values
+      MqlCalendarValue values[];
+      ArrayResize(values, 0);
+      //--- For empty-filter Upsert, also collect all unique event_ids for
+      //--- events bin (independent of filter; we ALWAYS export meta for
+      //--- every event the user might want to watch, since the bin is
+      //--- the source of truth).
+      ulong all_event_ids[];
+      ArrayResize(all_event_ids, 0);
+
+      int n_kept = 0;
+      int n_skipped_imp = 0;
+      int n_skipped_code = 0;
+      int n_skipped_id = 0;
+
+      for (int k = 0; k < raw_size; k++)
+      {
+         ulong eid = (ulong)raw_values[k].event_id;
+         MqlCalendarEvent evt;
+         bool have_evt = CalendarEventById(eid, evt);
+
+         //--- Importance gate (need meta; skip on API failure)
+         if (!have_evt)
+         {
+            //--- Without meta we can't gate by importance. Be conservative:
+            //--- if InpMinImportance is NONE keep, else drop.
+            if (InpMinImportance != CALENDAR_IMPORTANCE_NONE)
+            {
+               n_skipped_imp++;
+               continue;
+            }
+         }
+         else if ((int)evt.importance < (int)InpMinImportance)
+         {
+            n_skipped_imp++;
+            continue;
+         }
+
+         //--- Code gate
+         if (n_filter_codes > 0 && have_evt)
+         {
+            bool code_ok = false;
+            StringToUpper(evt.event_code);
+            for (int c = 0; c < n_filter_codes; c++)
+            {
+               if (StringFind(evt.event_code, filter_codes[c]) >= 0)
+               { code_ok = true; break; }
+            }
+            if (!code_ok)
+            {
+               n_skipped_code++;
+               continue;
+            }
+         }
+
+         //--- ID gate
+         if (n_filter_ids > 0)
+         {
+            bool id_ok = false;
+            for (int c = 0; c < n_filter_ids; c++)
+            {
+               ulong want = (ulong)StringToInteger(filter_ids[c]);
+               if (want == eid)
+               { id_ok = true; break; }
+            }
+            if (!id_ok)
+            {
+               n_skipped_id++;
+               continue;
+            }
+         }
+
+         //--- Keep
+         int idx = ArraySize(values);
+         ArrayResize(values, idx + 1);
+         values[idx] = raw_values[k];
+         n_kept++;
+
+         //--- Track unique id for events bin
+         bool seen = false;
+         for (int j = 0; j < ArraySize(all_event_ids); j++)
+            if (all_event_ids[j] == eid) { seen = true; break; }
+         if (!seen)
+         {
+            idx = ArraySize(all_event_ids);
+            ArrayResize(all_event_ids, idx + 1);
+            all_event_ids[idx] = eid;
+         }
+      }
+
+      PrintFormat("  raw=%d kept=%d  (skipped: imp=%d code=%d id=%d)",
+                  raw_size, n_kept, n_skipped_imp, n_skipped_code, n_skipped_id);
+      PrintFormat("  unique event_ids seen: %d", ArraySize(all_event_ids));
+
+      if (ArraySize(values) == 0)
+      {
+         Print("  nothing to write (no values passed filters) -- skip");
+         continue;
+      }
+
+      //--- Build metas[] for events bin from unique ids
+      CalendarEventMeta metas[];
+      int n_meta = BuildEventMetas(metas, all_event_ids);
+      if (n_meta == 0)
+      {
+         Print("  WARN: CalendarEventById failed for every unique id; events bin empty");
+      }
+
+      //--- Write values bin
+      string values_path = ccy + "_" + InpOutputFileValues;
+      int n_v = WriteBinValues(values_path, values);
+      //--- Write events bin
+      string events_path = ccy + "_" + InpOutputFileEvents;
+      int n_e = -1;
+      if (n_meta > 0)
+         n_e = WriteBinEvents(events_path, metas);
+
+      PrintFormat("  wrote %s: %d records (%d bytes)",
+                  values_path, n_v, n_v * (int)sizeof(MqlCalendarValue));
+      if (n_e >= 0)
+         PrintFormat("  wrote %s: %d records (%d bytes)",
+                     events_path, n_e, n_e * (int)sizeof(CalendarEventMeta));
+   }
+   Print("=== DONE ===");
+}
+
+//+------------------------------------------------------------------+
+//| LoadCalendar: retry wrapper around CalendarValueHistory. Returns |
+//| true on success (raw_values filled, possibly empty).              |
+//+------------------------------------------------------------------+
+bool LoadCalendar(MqlCalendarValue &values[],
+                  const datetime from, const datetime to,
+                  const string country_code = NULL,
+                  const string currency = NULL,
+                  const int max_retries = 5)
+{
+   int retry = 0;
+   while (retry < max_retries)
+   {
+      ResetLastError();
+      int n = CalendarValueHistory(values, from, to, country_code, currency);
+      if (n > 0)
+         return true;
+      int err = GetLastError();
+      if (err == 5201 || err == 5200)   // retryable
+      {
+         retry++;
+         Sleep(1000);
+         continue;
+      }
+      PrintFormat("  ERR CalendarValueHistory('%s') -> err=%d n=%d",
+                  currency, err, n);
+      return false;
+   }
+   PrintFormat("  ERR CalendarValueHistory('%s') exhausted %d retries",
+               currency, max_retries);
+   return false;
+}
+
+//+------------------------------------------------------------------+
+//| BuildEventMetas: walk unique ids, CalendarEventById each, push  |
+//| CalendarEventMeta into metas[]. Skips ids API can't resolve.    |
+//+------------------------------------------------------------------+
+int BuildEventMetas(CalendarEventMeta &metas[], const ulong &ids[])
+{
+   ArrayResize(metas, 0);
+   int n_ids = ArraySize(ids);
+   int n_ok = 0;
+   int n_fail = 0;
+   for (int i = 0; i < n_ids; i++)
+   {
+      MqlCalendarEvent evt;
+      if (!CalendarEventById(ids[i], evt))
+      {
+         PrintFormat("  WARN: CalendarEventById(%llu) failed (err=%d); skipping",
+                     ids[i], GetLastError());
+         n_fail++;
+         continue;
+      }
+      int idx = ArraySize(metas);
+      ArrayResize(metas, idx + 1);
+      metas[idx].id         = evt.id;
+      metas[idx].type       = (int)evt.type;
+      metas[idx].country_id = evt.country_id;
+      metas[idx].unit       = (int)evt.unit;
+      metas[idx].importance = (int)evt.importance;
+      CopyStringToFixedChar(evt.event_code, metas[idx].event_code, 64);
+      CopyStringToFixedChar(evt.name,       metas[idx].name,       64);
+      n_ok++;
+   }
+   if (n_fail > 0)
+      PrintFormat("  BuildEventMetas: %d ok / %d failed", n_ok, n_fail);
+   return n_ok;
+}
+
+//+------------------------------------------------------------------+
+//| CopyStringToFixedChar: copy MQL5 string -> fixed char[N] buffer  |
+//| null-terminated. Truncates + WARN if src > dst-1 chars.          |
+//+------------------------------------------------------------------+
+void CopyStringToFixedChar(const string &src, char &dst[], const int dst_size)
+{
+   //--- default: empty string -> first byte 0
+   dst[0] = '\0';
+   if (src == "")
+      return;
+   int src_len = StringLen(src);
+   int copy_len = src_len;
+   if (copy_len >= dst_size)
+   {
+      PrintFormat("  WARN: char[%d] truncated from %d chars (src='%s')",
+                  dst_size, src_len, src);
+      copy_len = dst_size - 1;
+   }
+   StringToCharArray(src, dst, 0, copy_len);
+   dst[copy_len] = '\0';   // ensure null-term even if StringToCharArray didn't
+}
+
+//+------------------------------------------------------------------+
+//| WriteBinValues: write MqlCalendarValue[] to binary file.        |
+//+------------------------------------------------------------------+
+int WriteBinValues(const string filename, const MqlCalendarValue &values[])
+{
+   int flags = FILE_WRITE | FILE_BIN;
+   if (InpUseCommonDir)
+      flags |= FILE_COMMON;
+   int h = FileOpen(filename, flags);
+   if (h == INVALID_HANDLE)
+   {
+      PrintFormat("  ERR FileOpen('%s') -> %d (UseCommonDir=%d)",
+                  filename, GetLastError(), (int)InpUseCommonDir);
+      return -1;
+   }
+   uint n = FileWriteArray(h, values);
+   FileFlush(h);
+   FileClose(h);
+   return (int)n;
+}
+
+//+------------------------------------------------------------------+
+//| WriteBinEvents: write CalendarEventMeta[] to binary file.       |
+//| MQL5 supports function overloading by parameter type, but two   |
+//| WriteBin overloads differing only in array element type can      |
+//| confuse overload resolution in older builds -- explicit names    |
+//| are clearer and safer.                                           |
+//+------------------------------------------------------------------+
+int WriteBinEvents(const string filename, const CalendarEventMeta &metas[])
+{
+   int flags = FILE_WRITE | FILE_BIN;
+   if (InpUseCommonDir)
+      flags |= FILE_COMMON;
+   int h = FileOpen(filename, flags);
+   if (h == INVALID_HANDLE)
+   {
+      PrintFormat("  ERR FileOpen('%s') -> %d (UseCommonDir=%d)",
+                  filename, GetLastError(), (int)InpUseCommonDir);
+      return -1;
+   }
+   uint n = FileWriteArray(h, metas);
+   FileFlush(h);
+   FileClose(h);
+   return (int)n;
+}
+//+------------------------------------------------------------------+

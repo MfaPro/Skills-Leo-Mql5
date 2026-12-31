@@ -1,0 +1,36 @@
+# MetaEditor files
+*.ex5
+*.log
+
+# MQL5 compilation files
+MQL5/Include/
+MQL5/Libraries/
+MQL5/Scripts/
+*.mqproj
+
+# IDE files
+.vscode/
+.idea/
+.claude/settings.local.json
+*.sublime-*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Backup files
+*.bak
+*~
+
+# Temporary files
+*.tmp
+*.temp
+
+# Session change logs (local reference only)
+CHANGES.md
+
+# Python / tool output
+__pycache__/
+*.pyc
+tester_runs/
