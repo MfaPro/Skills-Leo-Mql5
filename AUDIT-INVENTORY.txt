@@ -1,0 +1,69 @@
+MQL5 AGENT SKILLS - AUDIT INVENTORY
+Generated: 12/31/2026 19:20:12
+
+========================================
+REPOSITORY: GeoKFX-MQL5-Snippets
+SKILL COUNT: 2
+
+- upstream\GeoKFX-MQL5-Snippets\skills\mql5-indicator-patterns\SKILL.md
+- upstream\GeoKFX-MQL5-Snippets\skills\Pine-Script-to-MQL5-Conversion\SKILL.md
+
+========================================
+REPOSITORY: hushamQA-mql5-pro-skill
+SKILL COUNT: 1
+
+- upstream\hushamQA-mql5-pro-skill\mql5-pro\SKILL.md
+
+========================================
+REPOSITORY: kecoma1-MQL5-SKILLS
+SKILL COUNT: 13
+
+- upstream\kecoma1-MQL5-SKILLS\skills\analyze\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\candles-and-series\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\captions-davinci\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\compile-mql5\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\edit-davinci\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\expert-advisors\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\forge\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\git\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\interface\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\optimize\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\orquestate\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\paint-objects\SKILL.md
+- upstream\kecoma1-MQL5-SKILLS\skills\run-backtests\SKILL.md
+
+========================================
+REPOSITORY: ngnawfal-mq5-skills
+SKILL COUNT: 1
+
+- upstream\ngnawfal-mq5-skills\mql5-ea-expert\SKILL.md
+
+========================================
+REPOSITORY: ThomasPraun-mql-developer
+SKILL COUNT: 1
+
+- upstream\ThomasPraun-mql-developer\SKILL.md
+
+========================================
+REPOSITORY: ZhijuCen-mql5-skills
+SKILL COUNT: 5
+
+- upstream\ZhijuCen-mql5-skills\skills\mql-signals\SKILL.md
+- upstream\ZhijuCen-mql5-skills\skills\mql5\SKILL.md
+- upstream\ZhijuCen-mql5-skills\skills\mql5-code-review\SKILL.md
+- upstream\ZhijuCen-mql5-skills\skills\mql5-from-pinescript\SKILL.md
+- upstream\ZhijuCen-mql5-skills\skills\mql5-ta\SKILL.md
+
+========================================
+REPOSITORY: metaeditor5-mcp
+SKILL COUNT: 0
+
+
+========================================
+REPOSITORY: metatrader5-mcp
+SKILL COUNT: 0
+
+
+========================================
+REPOSITORY: mql5-docs-mcp
+SKILL COUNT: 0

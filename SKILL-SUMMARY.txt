@@ -1,0 +1,69 @@
+﻿## SKILL
+- Repository: GeoKFX-MQL5-Snippets
+- Skill name: mql5-indicator-patterns
+## SKILL
+- Repository: GeoKFX-MQL5-Snippets
+- Skill name: PineScript-to-MQL5-Architect
+## SKILL
+- Repository: hushamQA-mql5-pro-skill
+- Skill name: mql5-pro
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: analyze
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: candles-and-series
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: captions-davinci
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: compile-mql5
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: edit-davinci
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: expert-advisors
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: forge
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: git
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: interface
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: optimization
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: orquestate
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: paint-objects
+## SKILL
+- Repository: kecoma1-MQL5-SKILLS
+- Skill name: run-backtests
+## SKILL
+- Repository: ngnawfal-mq5-skills
+- Skill name: mql5-ea-expert
+## SKILL
+- Repository: ThomasPraun-mql-developer
+- Skill name: mql-developer
+## SKILL
+- Repository: ZhijuCen-mql5-skills
+- Skill name: mql-signals
+## SKILL
+- Repository: ZhijuCen-mql5-skills
+- Skill name: mql5
+## SKILL
+- Repository: ZhijuCen-mql5-skills
+- Skill name: mql5-code-review
+## SKILL
+- Repository: ZhijuCen-mql5-skills
+- Skill name: mql5-from-pinescript
+## SKILL
+- Repository: ZhijuCen-mql5-skills
+- Skill name: mql5-ta
